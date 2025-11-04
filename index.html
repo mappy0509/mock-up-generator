@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI モックアップジェネレーター</title>
+    <!-- Tailwind CSSをCDNから読み込みます -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* スピナーのための最小限のCSS */
+        .spinner {
+            border-color: #22d3ee; /* cyan-400 */
+            border-top-color: transparent;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen bg-gray-900 text-white p-4 font-sans">
+
+    <div class="w-full max-w-4xl bg-gray-800 rounded-2xl shadow-2xl p-6 md:p-10">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-cyan-400">AI モックアップジェネレーター</h1>
+            <p class="text-gray-400 mt-2">2枚の画像をアップロードして、モックアップを自動生成します。</p>
+        </header>
+
+        <!-- --- 1. 設定エリア --- -->
+        <section class="mb-8 p-6 bg-gray-700 rounded-xl">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                
+                <!-- 枠画像アップローダー -->
+                <div class="flex flex-col items-center">
+                    <label for="frame-image-input" class="mb-2 font-semibold text-gray-300 text-center">1. 「枠」の画像 (モニター、スマホ等)</label>
+                    <div id="frame-preview" class="w-full h-48 md:h-64 bg-gray-800 rounded-lg border-2 border-dashed border-gray-600 flex items-center justify-center overflow-hidden">
+                        <span class="text-gray-500 text-sm px-4 text-center">クリックして画像を選択</span>
+                    </div>
+                    <input type="file" id="frame-image-input" accept="image/png, image/jpeg, image/webp" class="block w-full text-sm text-gray-400 file:mt-4 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-cyan-800 file:text-cyan-200 hover:file:bg-cyan-700 cursor-pointer">
+                </div>
+                
+                <!-- 中身画像アップローダー -->
+                <div class="flex flex-col items-center">
+                    <label for="content-image-input" class="mb-2 font-semibold text-gray-300 text-center">2. 「中身」の画像 (はめ込む画像)</label>
+                    <div id="content-preview" class="w-full h-48 md:h-64 bg-gray-800 rounded-lg border-2 border-dashed border-gray-600 flex items-center justify-center overflow-hidden">
+                        <span class="text-gray-500 text-sm px-4 text-center">クリックして画像を選択</span>
+                    </div>
+                    <input type="file" id="content-image-input" accept="image/png, image/jpeg, image/webp" class="block w-full text-sm text-gray-400 file:mt-4 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-cyan-800 file:text-cyan-200 hover:file:bg-cyan-700 cursor-pointer">
+                </div>
+
+            </div>
+
+            <!-- アスペクト比設定 -->
+            <div class="mt-6 flex justify-center items-center">
+                <input type="checkbox" id="aspect-ratio-check" class="h-4 w-4 rounded bg-gray-600 border-gray-500 text-cyan-500 focus:ring-cyan-600" checked>
+                <label for="aspect-ratio-check" class="ml-2 text-gray-300">
+                    中身のアスペクト比を維持する
+                </label>
+            </div>
+        </section>
+
+        <!-- --- 2. 実行ボタン --- -->
+        <section class="text-center mb-8">
+            <button id="generate-btn" class="w-full md:w-1/2 px-8 py-4 bg-cyan-600 text-white text-lg font-semibold rounded-lg shadow-lg hover:bg-cyan-500 transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-cyan-700 disabled:bg-gray-600 disabled:cursor-not-allowed disabled:opacity-70">
+                モックアップを作成
+            </button>
+        </section>
+
+        <!-- --- 3. 結果表示エリア --- -->
+        <section class="bg-gray-900 p-6 rounded-xl min-h-[300px] flex items-center justify-center">
+            
+            <!-- ローダー -->
+            <div id="loader" class="hidden flex-col items-center">
+                <div class="spinner w-12 h-12 border-4 rounded-full" role="status"></div>
+                <p class="mt-4 text-gray-400">AIが画像を合成中です...</p>
+            </div>
+            
+            <!-- エラー表示 -->
+            <div id="error-box" class="hidden text-center text-red-400 bg-red-900 bg-opacity-30 p-4 rounded-lg">
+                <h3 class="font-bold text-lg mb-2">エラーが発生しました</h3>
+                <p id="error-message" class="text-sm"></p>
+            </div>
+            
+            <!-- 結果表示 -->
+            <div id="result-container" class="hidden text-center w-full">
+                <h2 class="text-2xl font-semibold text-cyan-400 mb-4">生成されたモックアップ</h2>
+                <img id="result-image" alt="Generated Mockup" class="max-w-full h-auto rounded-lg shadow-xl mx-auto border-4 border-gray-700">
+                <a id="download-link" href="#" download="mockup.png" class="mt-6 inline-block px-6 py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-500 transition-colors">
+                    画像をダウンロード
+                </a>
+            </div>
+            
+            <!-- 初期メッセージ -->
+            <p id="initial-message" class="text-gray-500">ここに結果が表示されます</p>
+
+        </section>
+
+    </div>
+
+    <!-- --- JavaScript ロジック --- -->
+    <script type="module">
+        // --- API設定 ---
+        const API_KEY = ""; // Canvas環境で自動的に提供されます
+        const API_URL = `https://generativelace.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=${API_KEY}`;
+        const MODEL_NAME = "gemini-2.5-flash-image-preview";
+
+        // --- DOM要素の取得 ---
+        const frameInput = document.getElementById('frame-image-input');
+        const contentInput = document.getElementById('content-image-input');
+        const framePreview = document.getElementById('frame-preview');
+        const contentPreview = document.getElementById('content-preview');
+        const aspectCheck = document.getElementById('aspect-ratio-check');
+        const generateBtn = document.getElementById('generate-btn');
+        const loader = document.getElementById('loader');
+        const errorBox = document.getElementById('error-box');
+        const errorMessage = document.getElementById('error-message');
+        const resultContainer = document.getElementById('result-container');
+        const resultImage = document.getElementById('result-image');
+        const downloadLink = document.getElementById('download-link');
+        const initialMessage = document.getElementById('initial-message');
+
+        // --- 状態管理 ---
+        let frameImage = null; // { base64, mimeType }
+        let contentImage = null; // { base64, mimeType }
+
+        /**
+         * 画像ファイルを読み込み、Base64データ（プレフィックスなし）を返す
+         */
+        function readImageAsBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const resultStr = reader.result; // data:image/png;base64,XXXXXXXXX...
+                    const [header, base64Data] = resultStr.split(',');
+                    const mimeType = header.match(/:(.*?);/)[1];
+                    resolve({ base64: base64Data, mimeType: mimeType, preview: resultStr });
+                };
+                reader.onerror = (error) => reject(error);
+                reader.readAsDataURL(file);
+            });
+        }
+
+        /**
+         * 指数関数的バックオフでAPI呼び出しをリトライする
+         */
+        async function fetchWithBackoff(payload, maxRetries = 5) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                    });
+
+                    if (response.ok) {
+                        return await response.json();
+                    }
+                    if (response.status === 429 || response.status >= 500) {
+                        console.warn(`Attempt ${i + 1} failed, retrying in ${delay}ms...`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2;
+                    } else {
+                        const errorResult = await response.json();
+                        throw new Error(errorResult.error?.message || `HTTP error! status: ${response.status}`);
+                    }
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+            throw new Error("API call failed after maximum retries.");
+        }
+
+        /**
+         * UIの状態をリセットまたは設定する
+         */
+        function setUIState(state, message = "") {
+            // すべて非表示
+            loader.classList.add('hidden');
+            errorBox.classList.add('hidden');
+            resultContainer.classList.add('hidden');
+            initialMessage.classList.add('hidden');
+            generateBtn.disabled = false;
+            
+            if (state === 'loading') {
+                loader.classList.remove('hidden');
+                generateBtn.disabled = true;
+            } else if (state === 'error') {
+                errorMessage.textContent = message;
+                errorBox.classList.remove('hidden');
+            } else if (state === 'success') {
+                resultContainer.classList.remove('hidden');
+            } else if (state === 'initial') {
+                initialMessage.classList.remove('hidden');
+            }
+        }
+
+        // --- イベントリスナー ---
+
+        // 枠画像アップロード
+        frameInput.addEventListener('change', async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+                const img = await readImageAsBase64(file);
+                frameImage = { base64: img.base64, mimeType: img.mimeType };
+                framePreview.innerHTML = `<img src="${img.preview}" alt="Frame Preview" class="h-full w-full object-contain">`;
+                setUIState('initial');
+            } catch (err) {
+                setUIState('error', '枠画像の読み込みに失敗しました。');
+            }
+        });
+
+        // 中身画像アップロード
+        contentInput.addEventListener('change', async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+                const img = await readImageAsBase64(file);
+                contentImage = { base64: img.base64, mimeType: img.mimeType };
+                contentPreview.innerHTML = `<img src="${img.preview}" alt="Content Preview" class="h-full w-full object-contain">`;
+                setUIState('initial');
+            } catch (err) {
+                setUIState('error', '中身画像の読み込みに失敗しました。');
+            }
+        });
+
+        // 生成ボタンクリック
+        generateBtn.addEventListener('click', async () => {
+            if (!frameImage || !contentImage) {
+                setUIState('error', '「枠」と「中身」の両方の画像をアップロードしてください。');
+                return;
+            }
+
+            setUIState('loading');
+
+            const maintainAspectRatio = aspectCheck.checked;
+            const aspectPrompt = maintainAspectRatio
+                ? "Maintain the aspect ratio of the content image, adding letterboxing (black bars) if necessary."
+                : "Stretch the content image to fill the screen area completely, even if it changes the aspect ratio.";
+
+            const prompt = `
+              The first image is a mockup frame (like a monitor or smartphone). 
+              The second image is the content to be placed on the screen.
+              Please insert the second image onto the blank screen area of the device shown in the first image. 
+              ${aspectPrompt}
+            `;
+
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [
+                        { text: prompt },
+                        { inlineData: { mimeType: frameImage.mimeType, data: frameImage.base64 } },
+                        { inlineData: { mimeType: contentImage.mimeType, data: contentImage.base64 } },
+                    ],
+                }],
+                generationConfig: {
+                    responseModalities: ['IMAGE'],
+                },
+                model: MODEL_NAME,
+            };
+
+            try {
+                const result = await fetchWithBackoff(payload);
+                const imagePart = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+
+                if (imagePart) {
+                    const { mimeType, data } = imagePart.inlineData;
+                    const imageUrl = `data:${mimeType};base64,${data}`;
+                    resultImage.src = imageUrl;
+                    downloadLink.href = imageUrl;
+                    setUIState('success');
+                } else {
+                    const textPart = result?.candidates?.[0]?.content?.parts?.find(p => p.text);
+                    console.error("API Error or no image returned:", result);
+                    setUIState('error', textPart?.text || "画像が生成されませんでした。AIがリクエストを理解できなかった可能性があります。");
+                }
+            } catch (err) {
+                console.error("API call failed:", err);
+                setUIState('error', `作成に失敗しました: ${err.message}`);
+            }
+        });
+
+    </script>
+</body>
+</html>
